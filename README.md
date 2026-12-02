@@ -10,6 +10,8 @@
 
 ControllerDish is the embedded hardware and firmware responsible for moving and monitoring a two-axis antenna system. It controls the azimuth and elevation motors, reads the corresponding position sensors, applies movement and safety limits, and communicates with [DriverDish](https://github.com/EA3HMJ-Tracking-Software-Suite/DriverDish).
 
+The current firmware is **ControllerDishTrack 6.x**, which follows a moving object continuously instead of in steps. See [Firmware 6.x - ControllerDishTrack](#firmware-6x---controllerdishtrack).
+
 ![ControllerDish](https://github.com/EA3HMJ-Tracking-Software-Suite/ControllerDish/assets/2368602/59209ca7-eb7c-49db-aca0-ce0e430feea9)
 
 ## AI technical support / Soporte tecnico con IA
@@ -33,7 +35,8 @@ Because of the complexity of the project and its wide range of possible controll
 - Separate outputs for azimuth and elevation motor drivers.
 - Communication with DriverDish over RS-485; hardware 2.3 can alternatively use Ethernet and Modbus TCP.
 - Configurable motion range and pointing limits.
-- Controlled acceleration, speed, approach, and stopping of both axes.
+- Continuous tracking (firmware 6.x): a 1 ms speed loop per axis follows the object smoothly, deducing its speed from the regular `Position` writes sent by DriverDish.
+- Controlled acceleration, speed, approach, and stopping of both axes in gotos.
 - Continuous controller, position, movement, and communication status reporting.
 - Safety stop control and support for hardware limit switches on compatible versions.
 - Emergency stow input on supported hardware, allowing the antenna to move to a predefined safe position.
@@ -90,12 +93,28 @@ The 2.x family is the current ESP32-S3-based DC-motor controller platform. Depen
 
 Every release provides two separate firmware packages. The `vX.Y` part of the filename represents the release version, so always download both the hardware-specific package and version from the latest release:
 
-| Firmware package | ControllerDish hardware | Required ESP32 module |
+| Firmware package (6.x) | ControllerDish hardware | Required ESP32 module |
 | --- | --- | --- |
-| `ControllerDishModBusTCP_Hv1_Update_vX.Y.zip` | Hardware **1.x** | **ESP32-DEVKITC-32D** |
-| `ControllerDishModBusTCP_Hv2_Update_vX.Y.zip` | Hardware **2.x** | **ESP32-S3 DevKitC with ESP32-S3-N16R8** |
+| `ControllerDishTrack_Hv1_Update_vX.Y.zip` | Hardware **1.x** | **ESP32-DEVKITC-32D** |
+| `ControllerDishTrack_Hv2_Update_vX.Y.zip` | Hardware **2.x** | **ESP32-S3 DevKitC with ESP32-S3-N16R8** |
 
-Download the appropriate package from the [latest ControllerDish release](https://github.com/EA3HMJ-Tracking-Software-Suite/ControllerDish/releases/latest).
+Download the appropriate package from the [latest ControllerDish release](https://github.com/EA3HMJ-Tracking-Software-Suite/ControllerDish/releases/latest). Firmware 5.x packages (`ControllerDishModBusTCP_Hv1/Hv2_Update_v5.x.zip`) remain available in the [earlier releases](https://github.com/EA3HMJ-Tracking-Software-Suite/ControllerDish/releases).
+
+## Firmware 6.x - ControllerDishTrack
+
+Firmware 6.x replaces the two fixed speeds of 5.x with a **speed loop that runs every millisecond on each axis**. With 5.x, an axis following an object moved, stopped inside `Precision` and waited for the object to move away, so tracking was a series of small jumps. With 6.x the axis follows the object continuously.
+
+- **No change on the PC.** DriverDish keeps writing `Position` as before. The board fits a line to the writes of the last 3 seconds, measured with its own clock, takes the object speed from it and moves the motor to follow a continuous setpoint.
+- **Goto or tracking is decided by the board.** A single write, or one more than 3 s after the previous one, is a goto that stops at the point (as in 5.x). Regular writes of a moving object are tracked continuously. A write more than 0.01 degrees away from the line (offset change, scan point) is a step: goto to the new point and tracking again.
+- **Bursts at low speed.** The Sun, the Moon and deep-space probes move much slower than the minimum motor speed, so the motor runs in short bursts at `PWMlowSpeed`, spaced according to the required speed. Gain (`TrackKp`) and integral (`TrackKi`) correct the remaining error.
+- **Tuning per installation.** The loop needs to know each axis: which PWM moves it, its real speeds and the sensor delay. ControllerDishTool 1.4 sets this up with drive presets, an automatic measurement (**Auto setup**) and a speed calibration.
+- **Tracking monitor.** Firmware 6.4 keeps a sample buffer (Modbus ID 6, 50 samples per second with the board clock) that ControllerDishTool reads to plot and record the tracking error, also over RS-485.
+- **Same Modbus map.** IDs 1 to 5 and 11 to 14 are unchanged; IDs 2 and 3 add the loop registers (54 to 76) and ID 6 the sample buffer.
+
+Measured on two installations with an 18-bit optical encoder in azimuth and a SOLAR-360 inclinometer in elevation, tracking a deep-space probe: **0.0005 to 0.0010 degrees RMS** error per axis.
+
+> [!IMPORTANT]
+> After updating from 5.x, tune each axis with ControllerDishTool before tracking: load the preset of the slew drive (or the closest one), run **Auto setup** on each axis and check the result with the **Tracking Monitor**. The full procedure is in the ControllerDishTool manual.
 
 ## Configurable Modbus encoders - firmware 5.x and later
 
@@ -124,15 +143,17 @@ The azimuth CUSTOM profile uses the configured bit resolution and turn/multiturn
 
 [Download ControllerDishTool](https://github.com/EA3HMJ-Tracking-Software-Suite/ControllerDish/releases/latest/download/ControllerDishTool.zip)
 
-ControllerDishTool is the maintenance and configuration utility for ControllerDish firmware 5.x and later. It provides:
+ControllerDishTool is the maintenance and configuration utility for ControllerDish firmware 5.x and later. No Python or command-line tools are needed. It provides:
 
 - Firmware updates over Ethernet, RS-485, or the ESP32 USB service port.
 - Hardware-package validation to prevent loading HV1 firmware on HV2 hardware or vice versa.
 - Encoder type and CUSTOM position-calculation configuration.
 - Position and raw encoder-value monitoring without commanding movement.
+- **Axis Configuration** (firmware 6.x): every loop parameter with live write and read-back, drive presets for the SVH7 and SDD3 slew drives, **Auto setup** (measures breakaway PWM, real speeds, sensor delay and play, and proposes the values), **Calibrate speeds**, and the SOLAR-360 filter.
+- **Tracking Monitor** (firmware 6.4 and later): live setpoint-minus-position graphs and statistics for both axes, recording to CSV and a full graph of each recording.
 - Optional board tests for commissioning and service diagnostics.
 
-The ZIP includes the application, required libraries, `Sensors.txt`, `esptool.exe`, and the complete user manual.
+The ZIP includes the application, required libraries, `Sensors.txt`, `Presets.txt`, `esptool.exe`, the changelog and a `docs` folder with the **ControllerDishTool 1.4 manual in English and Spanish** (firmware update, encoder configuration including CUSTOM encoders, axis tuning and tracking check) and the firmware reference documents (Modbus map, tracking interface and serial update protocol).
 
 ## Discontinued hardware 3.x
 
@@ -154,6 +175,7 @@ Hardware 3.x is discontinued and should only be considered legacy hardware. It h
 - [Dish Controller v2.2 - Spanish](doc/Dish%20Controller%20V2.2%20ESP.pdf)
 - [ControllerDish 2.2 connections - Spanish](doc/Conexiones%20hardware%202.2%20V1.0%20ESP.pdf)
 - [Dish Controller v2.3 - Spanish](doc/Dish%20Controller%20V2.3%20ESP.pdf)
+- ControllerDishTool 1.4 manual, English and Spanish: firmware update, encoder configuration and tuning of firmware 6.x. Included in the `docs` folder of [ControllerDishTool.zip](https://github.com/EA3HMJ-Tracking-Software-Suite/ControllerDish/releases/latest/download/ControllerDishTool.zip).
 
 ## Releases and downloads
 
