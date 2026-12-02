@@ -133,7 +133,7 @@ For reference, the catalog precision (backlash) of both slew drives is 0.17 to 0
 
 The ControllerDishTool **Tracking Monitor** records the tracking from the board sample buffer and draws the full picture of each recording: per axis, the error with its 10 s moving average, mean, RMS and statistics; the target speed against `SpeedLow`; and the motor-on time in each direction.
 
-![Tracking recording on the SVH7 drawn by ControllerDishTool](doc/images/tracking_graph_svh7.png)
+![Tracking recording on the SVH7 drawn by ControllerDishTool](doc/tracking_graph_svh7.png)
 
 *SVH7 tracking a deep-space probe with firmware 6.4. Left azimuth, right elevation. Top: error (degrees) with statistics, Kp, Ki and PWM. Middle: target speed (millidegrees/s) and SpeedLow. Bottom: motor on (% of 10 s), CW/UP and CCW/DOWN.*
 
