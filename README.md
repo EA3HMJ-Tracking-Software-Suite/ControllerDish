@@ -1,3 +1,10 @@
+> [!NOTE]
+> **New: ControllerDish firmware 6.x - continuous tracking / Nuevo: firmware 6.x - seguimiento continuo**
+>
+> Firmware 6.x (**ControllerDishTrack**) is a change of approach in the controller. Instead of moving in steps and waiting for the object to move away, each axis now runs a **1 ms speed loop that follows the object continuously**, with the same DriverDish software and the same Modbus map. Tracking error drops to the **thousandths of a degree** on worm-gear slew drives: see the [measured results](#measured-results).
+>
+> El firmware 6.x es un cambio de planteamiento en el controlador: cada eje sigue al objeto de forma continua con un lazo de velocidad de 1 ms, sin cambios en DriverDish. **[Download / Descargar](https://github.com/EA3HMJ-Tracking-Software-Suite/ControllerDish/releases/latest)**
+
 > [!IMPORTANT]
 > **Bug reports and proposals / Errores y propuestas**
 >
@@ -111,7 +118,24 @@ Firmware 6.x replaces the two fixed speeds of 5.x with a **speed loop that runs 
 - **Tracking monitor.** Firmware 6.4 keeps a sample buffer (Modbus ID 6, 50 samples per second with the board clock) that ControllerDishTool reads to plot and record the tracking error, also over RS-485.
 - **Same Modbus map.** IDs 1 to 5 and 11 to 14 are unchanged; IDs 2 and 3 add the loop registers (54 to 76) and ID 6 the sample buffer.
 
-Measured on two installations with an 18-bit optical encoder in azimuth and a SOLAR-360 inclinometer in elevation, tracking a deep-space probe: **0.0005 to 0.0010 degrees RMS** error per axis.
+### Measured results
+
+Two installations with an 18-bit optical encoder in azimuth and a SOLAR-360 Modbus inclinometer in elevation (filter 0.5 Hz), tracking a deep-space probe with firmware 6.4 and the values of the ControllerDishTool presets. Error is setpoint minus position, in degrees.
+
+| Slew drive | Axis | Mean error | RMS error | Motor on |
+| --- | --- | --- | --- | --- |
+| **SVH7** (7", SVH7-71-60-RC-24H30100, 71:1 / 60:1) | Azimuth | +0.0002 | 0.0006 | 50-66 % |
+| | Elevation | +0.0001 | 0.0010 | 5-10 % |
+| **SDD3** (3", SDD3-62-RC-24H3033, 62:1) | Azimuth | +0.0003 | 0.0005 | 45 % |
+| | Elevation | -0.0001 | 0.0008 | 20 % |
+
+For reference, the catalog precision (backlash) of both slew drives is 0.17 to 0.2 degrees. The remaining scatter in elevation is the SOLAR-360 noise (0.001 degree resolution), not the loop.
+
+The ControllerDishTool **Tracking Monitor** records the tracking from the board sample buffer and draws the full picture of each recording: per axis, the error with its 10 s moving average, mean, RMS and statistics; the target speed against `SpeedLow`; and the motor-on time in each direction.
+
+![Tracking recording on the SVH7 drawn by ControllerDishTool](doc/images/tracking_graph_svh7.png)
+
+*SVH7 tracking a deep-space probe with firmware 6.4. Left azimuth, right elevation. Top: error (degrees) with statistics, Kp, Ki and PWM. Middle: target speed (millidegrees/s) and SpeedLow. Bottom: motor on (% of 10 s), CW/UP and CCW/DOWN.*
 
 > [!IMPORTANT]
 > After updating from 5.x, tune each axis with ControllerDishTool before tracking: load the preset of the slew drive (or the closest one), run **Auto setup** on each axis and check the result with the **Tracking Monitor**. The full procedure is in the ControllerDishTool manual.
